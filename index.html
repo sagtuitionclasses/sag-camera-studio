@@ -37,6 +37,12 @@
     
     .board-tools .tool-separator{width:1px;height:28px;background:#cbd5e1;margin:0 3px}
     #anglePreset{padding:8px;border:1px solid #cbd5e1;border-radius:8px;background:white;font-weight:700}
+    /* Keep the video preview compact; the whiteboard is the main workspace. */
+    main.wrap>section.card:nth-of-type(3){flex:0 0 auto;min-height:0;padding:10px 14px;margin:0 0 6px!important}
+    main.wrap>section.card:nth-of-type(3)>h2{font-size:17px;margin:0 0 6px}
+    #recorded{height:112px;max-height:14vh;min-height:72px;aspect-ratio:auto;object-fit:contain}
+    #download{margin-top:6px;padding:8px 12px}
+    main.wrap>section.card:nth-of-type(2){flex:1 1 0;min-height:170px}
     .teacher-pip{z-index:3;position:absolute;right:14px;top:14px;width:clamp(105px,16%,190px);border:3px solid #fff;border-radius:12px;overflow:hidden;box-shadow:0 3px 14px #0003;background:#0f172a}
     .teacher-pip video{width:100%;aspect-ratio:16/9;display:block;object-fit:cover}
     .board-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0;flex:0 0 auto}
