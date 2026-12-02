@@ -31,7 +31,14 @@
   <main class="wrap">
     <header>
       <h1>🎓 SAG Tuition Classes – Teaching Studio</h1>
-      <p>This is the separate camera page. Allow camera and microphone access when Chrome asks. Recordings are downloaded to this laptop; they are not uploaded to a server.</p>
+      <p>Allow camera and microphone access when Chrome asks. Recordings are downloaded to this laptop; they are not uploaded to a server.</p>
+      <section class="card" id="questionContext" style="margin:16px 0;display:none">
+        <h2 id="contextTitle">Selected Question</h2>
+        <p id="contextMeta"></p>
+        <p id="contextQuestion" style="white-space:pre-wrap;font-size:18px;color:#172554"></p>
+        <div id="contextOptions"></div>
+        <img id="contextDiagram" alt="Question diagram" style="display:none;max-width:100%;height:auto;margin-top:12px;border-radius:10px">
+      </section>
     </header>
     <section class="grid">
       <div class="card">
@@ -69,6 +76,26 @@
   const turnOff = document.getElementById('turnOff');
   const download = document.getElementById('download');
   let stream = null, recorder = null, chunks = [], videoUrl = null;
+  const params = new URLSearchParams(window.location.search);
+  const context = {
+    cls: params.get('class') || '', subject: params.get('subject') || '',
+    chapter: params.get('chapter') || '', test: params.get('test') || '',
+    questionNo: params.get('questionNo') || '', question: params.get('question') || '',
+    options: ['A','B','C','D'].map((letter,i) => params.get('option' + letter) || ''),
+    diagram: params.get('diagram') || ''
+  };
+  const hasContext = Object.values(context).some(v => Array.isArray(v) ? v.some(Boolean) : Boolean(v));
+  if (hasContext) {
+    document.getElementById('questionContext').style.display = 'block';
+    document.getElementById('contextTitle').textContent = '📝 Question ' + (context.questionNo || '');
+    document.getElementById('contextMeta').textContent = [context.cls,context.subject,context.chapter,context.test].filter(Boolean).join(' · ');
+    document.getElementById('contextQuestion').textContent = context.question;
+    document.getElementById('contextOptions').innerHTML = context.options.map((v,i) => v ? '<p><b>' + 'ABCD'[i] + '.</b> ' + escapeHtml(v) + '</p>' : '').join('');
+    if (context.diagram) { const img=document.getElementById('contextDiagram'); img.src=context.diagram; img.style.display='block'; }
+  }
+  function escapeHtml(value){return String(value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
+  function safeFilePart(value){return String(value||'').normalize('NFKD').replace(/[^a-z0-9_-]+/gi,'_').replace(/^_+|_+$/g,'').slice(0,45);}
+  function recordingBaseName(){return ['SAG',safeFilePart(context.cls),safeFilePart(context.subject),safeFilePart(context.chapter),safeFilePart(context.test),context.questionNo ? 'Q'+safeFilePart(context.questionNo) : ''].filter(Boolean).join('_') || 'SAG-Teaching-Recording';}
 
   function say(message, isError=false){ status.textContent = message; status.classList.toggle('error', isError); }
   function supportedMime(){
@@ -109,7 +136,7 @@
         recorded.src = videoUrl;
         const ext = (recorder.mimeType || '').includes('mp4') ? 'mp4' : 'webm';
         download.href = videoUrl;
-        download.download = 'SAG-Teaching-Recording-' + new Date().toISOString().replace(/[:.]/g,'-') + '.' + ext;
+        download.download = recordingBaseName() + '_' + new Date().toISOString().replace(/[:.]/g,'-') + '.' + ext;
         download.hidden = false;
         say('Recording complete. Preview the video or download it to this laptop.');
       });
