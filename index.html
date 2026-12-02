@@ -34,7 +34,10 @@
     main.wrap>section.card:nth-of-type(2){flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden;margin-bottom:8px!important}
     .board-wrap{position:relative;flex:1 1 auto;min-height:120px;background:#fff;border:2px solid #cbd5e1;border-radius:14px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}
     #whiteboard{display:block;width:100%;height:auto;aspect-ratio:1.28/1;touch-action:none;cursor:crosshair;background:#fff}
-    .teacher-pip{position:absolute;right:14px;top:14px;width:clamp(105px,16%,190px);border:3px solid #fff;border-radius:12px;overflow:hidden;box-shadow:0 3px 14px #0003;background:#0f172a}
+    
+    .board-tools .tool-separator{width:1px;height:28px;background:#cbd5e1;margin:0 3px}
+    #anglePreset{padding:8px;border:1px solid #cbd5e1;border-radius:8px;background:white;font-weight:700}
+    .teacher-pip{z-index:3;position:absolute;right:14px;top:14px;width:clamp(105px,16%,190px);border:3px solid #fff;border-radius:12px;overflow:hidden;box-shadow:0 3px 14px #0003;background:#0f172a}
     .teacher-pip video{width:100%;aspect-ratio:16/9;display:block;object-fit:cover}
     .board-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0;flex:0 0 auto}
     main.wrap>section.card:nth-of-type(2)>h2, main.wrap>section.card:nth-of-type(2)>p{flex:0 0 auto}
@@ -62,7 +65,7 @@
     </section>
     <section class="card" style="margin-bottom:16px">
       <h2>🖊️ Teaching Whiteboard</h2>
-      <p class="note">Question hamesha upar dikhega. Sirf whiteboard ke andar scroll karke neeche likhein. Mouse, touch ya Wacom pen se likhein. Question lamba ho to ＋ Add New Page dabakar agla page khol sakti hain; Previous/Next se pages badlein. Aapki camera photo right side mein chhoti rahegi.</p>
+      <p class="note">Question hamesha upar dikhega. Sirf whiteboard ke andar scroll karke neeche likhein. Mouse, touch ya Wacom pen se likhein. Geometry tools se angles, ruler lines, circles aur coordinate grid banayein. Question lamba ho to ＋ Add New Page dabakar agla page khol sakti hain; Previous/Next se pages badlein. Aapki camera photo right side mein chhoti rahegi.</p>
       <div class="board-tools">
         <label>Pen color <input id="penColor" type="color" value="#172554"></label>
         <label>Pen size <input id="penSize" type="range" min="2" max="18" value="5"></label>
@@ -74,6 +77,18 @@
         <button id="prevBoardPage" class="secondary" type="button" disabled>← Previous</button>
         <button id="nextBoardPage" class="secondary" type="button" disabled>Next →</button>
         <strong id="boardPageLabel" aria-live="polite">Page 1 of 1</strong>
+
+        <span class="tool-separator"></span>
+        <button id="geometryMode" class="secondary" type="button">📐 Geometry</button>
+        <button id="coordinateMode" class="secondary" type="button">✚ Coordinate Grid</button>
+        <button id="rulerTool" class="secondary" type="button">📏 Ruler Line</button>
+        <button id="compassTool" class="secondary" type="button">◯ Compass</button>
+        <label>Angle <select id="anglePreset"><option value="30">30°</option><option value="45">45°</option><option value="60">60°</option><option value="90" selected>90°</option><option value="120">120°</option><option value="135">135°</option></select></label>
+        <button id="angleTool" class="secondary" type="button">∠ Draw Angle</button>
+        <button id="plotPointTool" class="secondary" type="button">• Plot Point</button>
+        <button id="showProtractor" class="secondary" type="button">◔ Protractor</button>
+        <button id="showRuler" class="secondary" type="button">▱ Move Ruler</button>
+        <button id="hideGeometryTools" class="secondary" type="button">Hide Tools</button>
       </div>
       <div class="board-wrap">
         <canvas id="whiteboard" width="1280" height="680"></canvas>
@@ -125,6 +140,12 @@
   const eraserTool = document.getElementById('eraserTool');
   const highlighterTool = document.getElementById('highlighterTool');
   let drawing = false, erasing = false, highlighting = false, lastPoint = null;
+  let geometryMode = 'pen', shapeStart = null, shapePreview = null;
+  let coordinateGridOn = false;
+  let protractorVisible = false, rulerVisible = false;
+  let protractorX = 310, protractorY = 280, protractorAngle = 0;
+  let rulerX = 650, rulerY = 260, rulerAngle = 0, draggingGeometryTool = '';
+  let geometryDragOffset = {x:0,y:0};
   // Each page is stored as its own full-resolution canvas so earlier writing is retained.
   let boardPages = [];
   let currentBoardPage = 0;
@@ -201,6 +222,7 @@
     const boardY = questionH, boardH = h - questionH;
     saveCurrentBoardPage();
     compositeCtx.drawImage(whiteboard, 0, 0, whiteboard.width, whiteboard.height, 0, boardY, w, boardH);
+    compositeCtx.drawImage(geometryOverlayCanvas, 0, 0, geometryOverlayCanvas.width, geometryOverlayCanvas.height, 0, boardY, w, boardH);
     compositeCtx.fillStyle = '#475569';
     compositeCtx.font = 'bold 18px Arial';
     compositeCtx.fillText('Whiteboard Page ' + (currentBoardPage + 1) + ' / ' + boardPages.length, 28, h - 18);
@@ -232,24 +254,48 @@
   }
   function beginBoardDraw(e) {
     drawing = true; whiteboard.setPointerCapture(e.pointerId);
-    lastPoint = boardPoint(e);
-    boardCtx.beginPath(); boardCtx.moveTo(lastPoint.x,lastPoint.y);
-    boardCtx.lineCap = 'round'; boardCtx.lineJoin = 'round';
-    boardCtx.lineWidth = erasing ? 30 : (highlighting ? Math.max(18, Number(penSize.value) * 3) : Number(penSize.value));
-    boardCtx.strokeStyle = erasing ? '#ffffff' : (highlighting ? 'rgba(255, 220, 0, 0.38)' : penColor.value);
-    boardCtx.globalCompositeOperation = 'source-over';
-    boardCtx.lineTo(lastPoint.x+0.1,lastPoint.y+0.1); boardCtx.stroke();
+    lastPoint = boardPoint(e); shapeStart = lastPoint; shapePreview = null;
+    if (geometryMode === 'pen' || geometryMode === 'eraser' || geometryMode === 'highlighter') {
+      boardCtx.beginPath(); boardCtx.moveTo(lastPoint.x,lastPoint.y);
+      boardCtx.lineCap = 'round'; boardCtx.lineJoin = 'round';
+      boardCtx.lineWidth = erasing ? 30 : (highlighting ? Math.max(18, Number(penSize.value) * 3) : Number(penSize.value));
+      boardCtx.strokeStyle = erasing ? '#ffffff' : (highlighting ? 'rgba(255, 220, 0, 0.38)' : penColor.value);
+      boardCtx.globalCompositeOperation = 'source-over';
+      boardCtx.lineTo(lastPoint.x+0.1,lastPoint.y+0.1); boardCtx.stroke();
+    }
   }
   function moveBoardDraw(e) {
     if (!drawing) return;
     const p = boardPoint(e);
-    boardCtx.beginPath(); boardCtx.moveTo(lastPoint.x,lastPoint.y); boardCtx.lineTo(p.x,p.y);
-    boardCtx.lineCap='round'; boardCtx.lineJoin='round';
-    boardCtx.lineWidth = erasing ? 30 : (highlighting ? Math.max(18, Number(penSize.value) * 3) : Number(penSize.value));
-    boardCtx.strokeStyle = erasing ? '#ffffff' : (highlighting ? 'rgba(255, 220, 0, 0.38)' : penColor.value);
-    boardCtx.stroke(); lastPoint=p;
+    if (geometryMode === 'pen' || geometryMode === 'eraser' || geometryMode === 'highlighter') {
+      boardCtx.beginPath(); boardCtx.moveTo(lastPoint.x,lastPoint.y); boardCtx.lineTo(p.x,p.y);
+      boardCtx.lineCap='round'; boardCtx.lineJoin='round';
+      boardCtx.lineWidth = erasing ? 30 : (highlighting ? Math.max(18, Number(penSize.value) * 3) : Number(penSize.value));
+      boardCtx.strokeStyle = erasing ? '#ffffff' : (highlighting ? 'rgba(255, 220, 0, 0.38)' : penColor.value);
+      boardCtx.stroke(); lastPoint=p;
+    } else { shapePreview=p; drawGeometryPreview(); }
   }
-  function endBoardDraw(){drawing=false;lastPoint=null;}
+  function endBoardDraw() {
+    if (drawing && shapeStart && shapePreview) {
+      const a=shapeStart,b=shapePreview, len=Math.hypot(b.x-a.x,b.y-a.y);
+      boardCtx.save(); boardCtx.strokeStyle=penColor.value; boardCtx.fillStyle=penColor.value;
+      boardCtx.lineWidth=Math.max(2,Number(penSize.value)); boardCtx.lineCap='round';
+      if(geometryMode==='ruler'){boardCtx.beginPath();boardCtx.moveTo(a.x,a.y);boardCtx.lineTo(b.x,b.y);boardCtx.stroke();}
+      if(geometryMode==='compass'){boardCtx.beginPath();boardCtx.arc(a.x,a.y,len,0,Math.PI*2);boardCtx.stroke();}
+      if(geometryMode==='angle'){
+        const deg=Number(document.getElementById('anglePreset').value), rad=deg*Math.PI/180, base=Math.atan2(b.y-a.y,b.x-a.x);
+        boardCtx.beginPath();boardCtx.moveTo(a.x,a.y);boardCtx.lineTo(b.x,b.y);
+        boardCtx.moveTo(a.x,a.y);boardCtx.lineTo(a.x+len*Math.cos(base-rad),a.y+len*Math.sin(base-rad));boardCtx.stroke();
+        boardCtx.beginPath();boardCtx.arc(a.x,a.y,Math.min(65,len*.28),base-rad,base);boardCtx.stroke();
+        boardCtx.font='bold 26px Arial';boardCtx.fillText(deg+'°',a.x+18,a.y-18);
+      }
+      boardCtx.restore(); saveCurrentBoardPage();
+    } else if (geometryMode==='point' && shapeStart) {
+      boardCtx.save();boardCtx.fillStyle=penColor.value;boardCtx.beginPath();boardCtx.arc(shapeStart.x,shapeStart.y,7,0,Math.PI*2);boardCtx.fill();
+      boardCtx.font='22px Arial';boardCtx.fillText('('+Math.round(shapeStart.x)+', '+Math.round(shapeStart.y)+')',shapeStart.x+12,shapeStart.y-12);boardCtx.restore();saveCurrentBoardPage();
+    }
+    drawing=false;lastPoint=null;shapeStart=null;shapePreview=null;drawGeometryPreview();
+  }
   whiteboard.addEventListener('pointerdown',beginBoardDraw);
   whiteboard.addEventListener('pointermove',moveBoardDraw);
   whiteboard.addEventListener('pointerup',endBoardDraw);
@@ -258,6 +304,7 @@
   function selectBoardTool(tool) {
     erasing = tool === 'eraser';
     highlighting = tool === 'highlighter';
+    geometryMode = tool;
     penTool.classList.toggle('active', tool === 'pen');
     highlighterTool.classList.toggle('active', tool === 'highlighter');
     eraserTool.classList.toggle('active', tool === 'eraser');
@@ -265,6 +312,90 @@
   penTool.addEventListener('click',()=>selectBoardTool('pen'));
   highlighterTool.addEventListener('click',()=>selectBoardTool('highlighter'));
   eraserTool.addEventListener('click',()=>selectBoardTool('eraser'));
+
+  // Digital geometry-box overlays. They are composited into the recorded video.
+  function drawProtractor(ctx,x,y,deg){
+    ctx.save();ctx.translate(x,y);ctx.rotate(deg*Math.PI/180);
+    ctx.fillStyle='rgba(219,234,254,.86)';ctx.strokeStyle='#075985';ctx.lineWidth=3;
+    ctx.beginPath();ctx.moveTo(-145,0);ctx.arc(0,0,145,Math.PI,0);ctx.closePath();ctx.fill();ctx.stroke();
+    ctx.beginPath();ctx.moveTo(-145,0);ctx.lineTo(145,0);ctx.stroke();
+    for(let n=0;n<=180;n+=5){let a=Math.PI-n*Math.PI/180,r=n%10===0?128:136;
+      ctx.beginPath();ctx.moveTo(Math.cos(a)*r,Math.sin(a)*r);ctx.lineTo(Math.cos(a)*145,Math.sin(a)*145);ctx.stroke();
+      if(n%10===0){ctx.fillStyle='#0f172a';ctx.font='12px Arial';ctx.fillText(n,Math.cos(a)*108-7,Math.sin(a)*108-3);}
+    }ctx.restore();
+  }
+  function drawRuler(ctx,x,y,deg){
+    ctx.save();ctx.translate(x,y);ctx.rotate(deg*Math.PI/180);
+    ctx.fillStyle='rgba(254,249,195,.9)';ctx.strokeStyle='#a16207';ctx.lineWidth=3;
+    ctx.fillRect(-180,-22,360,44);ctx.strokeRect(-180,-22,360,44);
+    for(let i=0;i<=36;i++){let xx=-180+i*10;ctx.beginPath();ctx.moveTo(xx,-22);ctx.lineTo(xx,i%5===0?2:-10);ctx.stroke();}
+    ctx.fillStyle='#713f12';ctx.font='bold 13px Arial';ctx.fillText('0',-174,17);ctx.fillText('18 cm',130,17);ctx.restore();
+  }
+  function drawGeometryPreview(){
+    if(!boardCtx)return;
+    if(protractorVisible||rulerVisible){
+      // Overlay is drawn on the whiteboard so it is included in the existing recording pipeline.
+      // It is redrawn after page changes and can be moved/rotated with mouse or Wacom pen.
+    }
+  }
+  function redrawGeometryOverlay(){
+    const old=geometryOverlayCanvas;
+  }
+  // Transparent tool layer positioned above the board and included in recording.
+  const geometryOverlayCanvas=document.createElement('canvas');
+  geometryOverlayCanvas.width=whiteboard.width;geometryOverlayCanvas.height=whiteboard.height;
+  geometryOverlayCanvas.style.cssText='position:absolute;left:0;top:0;width:100%;height:auto;aspect-ratio:1.28/1;pointer-events:none;z-index:1';
+  document.querySelector('.board-wrap').appendChild(geometryOverlayCanvas);
+  const gctx=geometryOverlayCanvas.getContext('2d');
+  function paintGeometryTools(){
+    gctx.clearRect(0,0,geometryOverlayCanvas.width,geometryOverlayCanvas.height);
+    if(protractorVisible)drawProtractor(gctx,protractorX,protractorY,protractorAngle);
+    if(rulerVisible)drawRuler(gctx,rulerX,rulerY,rulerAngle);
+  }
+  function geometryOverlayPoint(e){const r=whiteboard.getBoundingClientRect();return{x:(e.clientX-r.left)*whiteboard.width/r.width,y:(e.clientY-r.top)*whiteboard.height/r.height};}
+  function toolHit(p,x,y){return Math.hypot(p.x-x,p.y-y)<185;}
+  whiteboard.addEventListener('pointerdown',e=>{
+    const p=geometryOverlayPoint(e);
+    if(protractorVisible&&toolHit(p,protractorX,protractorY)){draggingGeometryTool='protractor';geometryDragOffset={x:p.x-protractorX,y:p.y-protractorY};e.stopImmediatePropagation();}
+    else if(rulerVisible&&toolHit(p,rulerX,rulerY)){draggingGeometryTool='ruler';geometryDragOffset={x:p.x-rulerX,y:p.y-rulerY};e.stopImmediatePropagation();}
+  },true);
+  whiteboard.addEventListener('pointermove',e=>{
+    if(!draggingGeometryTool)return;e.stopImmediatePropagation();const p=geometryOverlayPoint(e);
+    if(draggingGeometryTool==='protractor'){protractorX=p.x-geometryDragOffset.x;protractorY=p.y-geometryDragOffset.y;}
+    else{rulerX=p.x-geometryDragOffset.x;rulerY=p.y-geometryDragOffset.y;}paintGeometryTools();
+  },true);
+  whiteboard.addEventListener('pointerup',e=>{if(draggingGeometryTool)e.stopImmediatePropagation();draggingGeometryTool='';},true);
+  whiteboard.addEventListener('wheel',e=>{
+    if(!protractorVisible&&!rulerVisible)return;
+    if(protractorVisible)protractorAngle=(protractorAngle+(e.deltaY>0?5:-5)+360)%360;
+    else rulerAngle=(rulerAngle+(e.deltaY>0?5:-5)+360)%360;
+    paintGeometryTools();e.preventDefault();
+  },{passive:false});
+  document.getElementById('geometryMode').addEventListener('click',()=>{
+    selectBoardTool('pen');protractorVisible=true;rulerVisible=true;paintGeometryTools();
+    say('Geometry box ready. Drag the protractor or ruler to move it. Use the mouse wheel to rotate the visible tool.');
+  });
+  document.getElementById('coordinateMode').addEventListener('click',()=>{
+    coordinateGridOn=!coordinateGridOn;
+    if(coordinateGridOn){
+      boardCtx.save();boardCtx.strokeStyle='#dbeafe';boardCtx.lineWidth=1;
+      for(let x=0;x<=whiteboard.width;x+=40){boardCtx.beginPath();boardCtx.moveTo(x,0);boardCtx.lineTo(x,whiteboard.height);boardCtx.stroke();}
+      for(let y=0;y<=whiteboard.height;y+=40){boardCtx.beginPath();boardCtx.moveTo(0,y);boardCtx.lineTo(whiteboard.width,y);boardCtx.stroke();}
+      boardCtx.strokeStyle='#1d4ed8';boardCtx.lineWidth=4;
+      boardCtx.beginPath();boardCtx.moveTo(0,whiteboard.height/2);boardCtx.lineTo(whiteboard.width,whiteboard.height/2);boardCtx.moveTo(whiteboard.width/2,0);boardCtx.lineTo(whiteboard.width/2,whiteboard.height);boardCtx.stroke();
+      boardCtx.fillStyle='#1d4ed8';boardCtx.font='bold 22px Arial';boardCtx.fillText('X',whiteboard.width-30,whiteboard.height/2-12);boardCtx.fillText('Y',whiteboard.width/2+12,28);boardCtx.restore();
+      saveCurrentBoardPage();say('Coordinate axes and grid added to this page.');
+    }else say('Grid toggle is off. The grid already drawn on this page remains; use Clear Board to remove it.');
+  });
+  document.getElementById('rulerTool').addEventListener('click',()=>{selectBoardTool('ruler');say('Ruler line: drag from the start point to the end point.');});
+  document.getElementById('compassTool').addEventListener('click',()=>{selectBoardTool('compass');say('Compass: drag from the centre to set the circle radius.');});
+  document.getElementById('angleTool').addEventListener('click',()=>{selectBoardTool('angle');say('Angle tool: drag from the vertex along the baseline; the selected angle is drawn.');});
+  document.getElementById('plotPointTool').addEventListener('click',()=>{selectBoardTool('point');say('Plot Point: click on the board to plot and label a point.');});
+  document.getElementById('showProtractor').addEventListener('click',()=>{protractorVisible=!protractorVisible;paintGeometryTools();});
+  document.getElementById('showRuler').addEventListener('click',()=>{rulerVisible=!rulerVisible;paintGeometryTools();});
+  document.getElementById('hideGeometryTools').addEventListener('click',()=>{protractorVisible=false;rulerVisible=false;paintGeometryTools();});
+  paintGeometryTools();
+
   function blankBoardPage() {
     const page = document.createElement('canvas');
     page.width = whiteboard.width; page.height = whiteboard.height;
@@ -290,6 +421,7 @@
     boardCtx.clearRect(0,0,whiteboard.width,whiteboard.height);
     boardCtx.drawImage(boardPages[currentBoardPage],0,0);
     updateBoardPageControls();
+    if (typeof paintGeometryTools === "function") paintGeometryTools();
   }
   boardPages.push(blankBoardPage());
   boardCtx.fillStyle='#fff';boardCtx.fillRect(0,0,whiteboard.width,whiteboard.height);
