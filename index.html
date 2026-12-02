@@ -36,6 +36,10 @@
     #whiteboard{display:block;width:100%;height:auto;aspect-ratio:1.28/1;touch-action:none;cursor:crosshair;background:#fff}
     
     .board-tools .tool-separator{width:1px;height:28px;background:#cbd5e1;margin:0 3px}
+    #geometryToolsPanel{display:flex;flex-wrap:wrap;align-items:center;gap:7px;width:100%;padding:8px 10px;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:10px}
+    #geometryToolsPanel[hidden]{display:none}
+    .geometry-help{flex-basis:100%;font-size:13px;color:#334155;line-height:1.4}
+    #penColor{cursor:pointer;border:1px solid #94a3b8;border-radius:6px;background:white}
     #anglePreset{padding:8px;border:1px solid #cbd5e1;border-radius:8px;background:white;font-weight:700}
     /* Keep the video preview compact; the whiteboard is the main workspace. */
     html,body{height:auto;min-height:100%;overflow:auto}
@@ -89,16 +93,20 @@
         <strong id="boardPageLabel" aria-live="polite">Page 1 of 1</strong>
 
         <span class="tool-separator"></span>
-        <button id="geometryMode" class="secondary" type="button">📐 Geometry</button>
-        <button id="coordinateMode" class="secondary" type="button">✚ Coordinate Grid</button>
-        <button id="rulerTool" class="secondary" type="button">📏 Ruler Line</button>
-        <button id="compassTool" class="secondary" type="button">◯ Compass</button>
-        <label>Angle <select id="anglePreset"><option value="30">30°</option><option value="45">45°</option><option value="60">60°</option><option value="90" selected>90°</option><option value="120">120°</option><option value="135">135°</option></select></label>
-        <button id="angleTool" class="secondary" type="button">∠ Draw Angle</button>
-        <button id="plotPointTool" class="secondary" type="button">• Plot Point</button>
-        <button id="showProtractor" class="secondary" type="button">◔ Protractor</button>
-        <button id="showRuler" class="secondary" type="button">▱ Move Ruler</button>
-        <button id="hideGeometryTools" class="secondary" type="button">Hide Tools</button>
+        <button id="toggleGeometryPanel" class="secondary" type="button" aria-expanded="false">📐 Show Geometry Tools</button>
+        <div id="geometryToolsPanel" hidden>
+          <button id="geometryMode" class="secondary" type="button">Geometry</button>
+          <button id="coordinateMode" class="secondary" type="button">✚ Coordinate Grid</button>
+          <button id="rulerTool" class="secondary" type="button">📏 Ruler Line</button>
+          <button id="compassTool" class="secondary" type="button">◯ Compass</button>
+          <label>Angle <select id="anglePreset"><option value="30">30°</option><option value="45">45°</option><option value="60">60°</option><option value="90" selected>90°</option><option value="120">120°</option><option value="135">135°</option></select></label>
+          <button id="angleTool" class="secondary" type="button">∠ Draw Angle</button>
+          <button id="plotPointTool" class="secondary" type="button">• Plot Point</button>
+          <button id="showProtractor" class="secondary" type="button">◔ Show Protractor</button>
+          <button id="showRuler" class="secondary" type="button">▱ Move Ruler</button>
+          <button id="hideGeometryTools" class="secondary" type="button">Hide Drawing Tools</button>
+          <span class="geometry-help">Protractor: drag to move; rotate with mouse wheel. Align its center mark with the angle vertex and its 0° baseline with one arm.</span>
+        </div>
       </div>
       <div class="board-wrap">
         <canvas id="whiteboard" width="1280" height="680"></canvas>
@@ -325,16 +333,38 @@
 
   // Digital geometry-box overlays. They are composited into the recorded video.
   function drawProtractor(ctx,x,y,deg){
+    const R=190;
     ctx.save();ctx.translate(x,y);ctx.rotate(deg*Math.PI/180);
-    ctx.fillStyle='rgba(219,234,254,.86)';ctx.strokeStyle='#075985';ctx.lineWidth=3;
-    ctx.beginPath();ctx.moveTo(-145,0);ctx.arc(0,0,145,Math.PI,0);ctx.closePath();ctx.fill();ctx.stroke();
-    ctx.beginPath();ctx.moveTo(-145,0);ctx.lineTo(145,0);ctx.stroke();
-    for(let n=0;n<=180;n+=5){let a=Math.PI-n*Math.PI/180,r=n%10===0?128:136;
-      ctx.beginPath();ctx.moveTo(Math.cos(a)*r,Math.sin(a)*r);ctx.lineTo(Math.cos(a)*145,Math.sin(a)*145);ctx.stroke();
-      if(n%10===0){ctx.fillStyle='#0f172a';ctx.font='12px Arial';ctx.fillText(n,Math.cos(a)*108-7,Math.sin(a)*108-3);}
-    }ctx.restore();
+    // Transparent semicircular body and straight baseline.
+    ctx.fillStyle='rgba(219,234,254,.72)';ctx.strokeStyle='#075985';ctx.lineWidth=3;
+    ctx.beginPath();ctx.moveTo(-R,0);ctx.arc(0,0,R,Math.PI,0);ctx.closePath();ctx.fill();ctx.stroke();
+    ctx.beginPath();ctx.moveTo(-R-12,0);ctx.lineTo(R+12,0);ctx.stroke();
+    // Fine degree ticks (every 1 degree), longer marks every 5 and 10 degrees.
+    for(let d=0;d<=180;d++){
+      const a=Math.PI-d*Math.PI/180;
+      const major10=d%10===0, major5=d%5===0;
+      const inner=major10?R-30:(major5?R-22:R-12);
+      ctx.strokeStyle=major10?'#0c4a6e':'#2563eb';ctx.lineWidth=major10?2.2:1;
+      ctx.beginPath();ctx.moveTo(Math.cos(a)*inner,Math.sin(a)*inner);
+      ctx.lineTo(Math.cos(a)*R,Math.sin(a)*R);ctx.stroke();
+      if(major10){
+        ctx.fillStyle='#0f172a';ctx.font='bold 15px Arial';ctx.textAlign='center';ctx.textBaseline='middle';
+        ctx.fillText(String(d),Math.cos(a)*(R-49),Math.sin(a)*(R-49));
+      }
+    }
+    // Center notch, crosshair, baseline and clear classroom labels.
+    ctx.strokeStyle='#dc2626';ctx.lineWidth=2.5;
+    ctx.beginPath();ctx.moveTo(0,-12);ctx.lineTo(0,13);ctx.moveTo(-12,0);ctx.lineTo(12,0);ctx.stroke();
+    ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(0,0,5,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#dc2626';ctx.stroke();
+    ctx.fillStyle='#7f1d1d';ctx.font='bold 13px Arial';ctx.textAlign='center';
+    ctx.fillText('CENTER / VERTEX',0,27);
+    ctx.fillStyle='#0c4a6e';ctx.font='bold 14px Arial';
+    ctx.textAlign='left';ctx.fillText('0°',-R-4,20);
+    ctx.textAlign='right';ctx.fillText('180°',R+4,20);
+    ctx.textAlign='center';ctx.fillText('BASELINE — align with one arm',0,48);
+    ctx.restore();
   }
-  function drawRuler(ctx,x,y,deg){
+    function drawRuler(ctx,x,y,deg){
     ctx.save();ctx.translate(x,y);ctx.rotate(deg*Math.PI/180);
     ctx.fillStyle='rgba(254,249,195,.9)';ctx.strokeStyle='#a16207';ctx.lineWidth=3;
     ctx.fillRect(-180,-22,360,44);ctx.strokeRect(-180,-22,360,44);
@@ -381,6 +411,12 @@
     else rulerAngle=(rulerAngle+(e.deltaY>0?5:-5)+360)%360;
     paintGeometryTools();e.preventDefault();
   },{passive:false});
+  document.getElementById('toggleGeometryPanel').addEventListener('click',()=>{
+    const panel=document.getElementById('geometryToolsPanel');
+    const opening=panel.hidden;panel.hidden=!opening;
+    document.getElementById('toggleGeometryPanel').textContent=opening?'📐 Hide Geometry Tools':'📐 Show Geometry Tools';
+    document.getElementById('toggleGeometryPanel').setAttribute('aria-expanded',String(opening));
+  });
   document.getElementById('geometryMode').addEventListener('click',()=>{
     selectBoardTool('pen');protractorVisible=true;rulerVisible=true;paintGeometryTools();
     say('Geometry box ready. Drag the protractor or ruler to move it. Use the mouse wheel to rotate the visible tool.');
@@ -401,7 +437,7 @@
   document.getElementById('compassTool').addEventListener('click',()=>{selectBoardTool('compass');say('Compass: drag from the centre to set the circle radius.');});
   document.getElementById('angleTool').addEventListener('click',()=>{selectBoardTool('angle');say('Angle tool: drag from the vertex along the baseline; the selected angle is drawn.');});
   document.getElementById('plotPointTool').addEventListener('click',()=>{selectBoardTool('point');say('Plot Point: click on the board to plot and label a point.');});
-  document.getElementById('showProtractor').addEventListener('click',()=>{protractorVisible=!protractorVisible;paintGeometryTools();});
+  document.getElementById('showProtractor').addEventListener('click',()=>{protractorVisible=!protractorVisible;paintGeometryTools();say(protractorVisible?'Protractor shown. Move its CENTER mark onto the angle vertex. Align the straight BASELINE (0°–180°) with one arm. Read the other arm where it crosses the degree scale. Use the mouse wheel to rotate it.':'Protractor hidden.');});
   document.getElementById('showRuler').addEventListener('click',()=>{rulerVisible=!rulerVisible;paintGeometryTools();});
   document.getElementById('hideGeometryTools').addEventListener('click',()=>{protractorVisible=false;rulerVisible=false;paintGeometryTools();});
   paintGeometryTools();
