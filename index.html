@@ -23,6 +23,15 @@
     #status{margin-top:14px;padding:11px 13px;border-radius:9px;background:#eef4ff;color:#1e3a8a;min-height:42px}
     #status.error{background:#fff0f0;color:#a11b1b}
     .note{font-size:13px;color:#64748b;margin-top:12px}
+    .board-wrap{position:relative;background:#fff;border:2px solid #cbd5e1;border-radius:14px;overflow:hidden}
+    #whiteboard{display:block;width:100%;height:auto;aspect-ratio:1.28/1;touch-action:none;cursor:crosshair;background:#fff}
+    .teacher-pip{position:absolute;right:14px;top:14px;width:clamp(105px,16%,190px);border:3px solid #fff;border-radius:12px;overflow:hidden;box-shadow:0 3px 14px #0003;background:#0f172a}
+    .teacher-pip video{width:100%;aspect-ratio:16/9;display:block;object-fit:cover}
+    .board-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}
+    .board-tools label{font-size:14px;font-weight:700;color:#334155}
+    .board-tools input[type=color]{width:42px;height:36px;padding:2px}
+    .board-tools input[type=range]{width:110px}
+    .board-tools button.active{outline:3px solid #f59e0b}
     a.download{display:inline-block;margin-top:14px;background:#3157c8;color:white;text-decoration:none;padding:11px 15px;border-radius:9px;font-weight:700}
     @media(max-width:760px){body{padding:14px}.grid{grid-template-columns:1fr}h1{font-size:23px}}
   </style>
@@ -40,25 +49,42 @@
         <img id="contextDiagram" alt="Question diagram" style="display:none;max-width:100%;height:auto;margin-top:12px;border-radius:10px">
       </section>
     </header>
-    <section class="grid">
-      <div class="card">
-        <h2>📷 Live Camera Preview</h2>
-        <video id="live" autoplay muted playsinline></video>
-        <div class="controls">
-          <button id="startCamera">Start Camera</button>
-          <button id="startRec" disabled>● Start Recording</button>
-          <button id="pauseRec" class="secondary" disabled>Ⅱ Pause</button>
-          <button id="resumeRec" class="secondary" disabled>▶ Resume</button>
-          <button id="stopRec" class="secondary" disabled>■ Stop</button>
-          <button id="turnOff" class="secondary" disabled>Turn Camera Off</button>
-        </div>
+    <section class="card" style="margin-bottom:16px">
+      <h2>🖊️ Teaching Whiteboard</h2>
+      <p class="note">Question upar rahega. Neeche lamba whiteboard milega. Mouse, touch ya Wacom pen se likhein. Question lamba ho to ＋ Add New Page dabakar agla page khol sakti hain; Previous/Next se pages badlein. Aapki camera photo right side mein chhoti rahegi.</p>
+      <div class="board-tools">
+        <label>Pen color <input id="penColor" type="color" value="#172554"></label>
+        <label>Pen size <input id="penSize" type="range" min="2" max="18" value="5"></label>
+        <button id="penTool" class="active" type="button">✍️ Pen</button>
+        <button id="eraserTool" class="secondary" type="button">⌫ Eraser</button>
+        <button id="clearBoard" class="secondary" type="button">Clear Board</button>
+        <button id="addBoardPage" type="button">＋ Add New Page</button>
+        <button id="prevBoardPage" class="secondary" type="button" disabled>← Previous</button>
+        <button id="nextBoardPage" class="secondary" type="button" disabled>Next →</button>
+        <strong id="boardPageLabel" aria-live="polite">Page 1 of 1</strong>
       </div>
-      <div class="card">
-        <h2>🎬 Recorded Video Preview</h2>
-        <video id="recorded" controls playsinline></video>
-        <a id="download" class="download" hidden>⬇ Download Video</a>
-        <p class="note">The browser chooses a supported recording format (usually WebM). MP4 conversion is not included in this first version.</p>
+      <div class="board-wrap">
+        <canvas id="whiteboard" width="1280" height="680"></canvas>
+        <div class="teacher-pip"><video id="live" autoplay muted playsinline></video></div>
       </div>
+      <div class="controls">
+        <button id="startCamera">Start Camera</button>
+        <button id="startRec" disabled>● Start Recording</button>
+        <button id="pauseRec" class="secondary" disabled>Ⅱ Pause</button>
+        <button id="resumeRec" class="secondary" disabled>▶ Resume</button>
+        <button id="stopRec" class="secondary" disabled>■ Stop</button>
+        <button id="turnOff" class="secondary" disabled>Turn Camera Off</button>
+      </div>
+      <div class="controls" style="align-items:center">
+        <label for="cameraZoom"><b>Small photo zoom:</b> <span id="zoomValue">1.5×</span></label>
+        <input id="cameraZoom" type="range" min="1" max="2.5" step="0.1" value="1.5" style="max-width:220px">
+      </div>
+    </section>
+    <section class="card">
+      <h2>🎬 Recorded Video Preview</h2>
+      <video id="recorded" controls playsinline></video>
+      <a id="download" class="download" hidden>⬇ Download Video</a>
+      <p class="note">The saved recording includes the question, the currently selected whiteboard page and your small camera photo. Use Add New Page and Next/Previous while teaching to move between pages. Recording is downloaded to this laptop only.</p>
     </section>
     <div id="status" role="status" aria-live="polite">Camera is not started yet.</div>
     <p class="note">Privacy: camera and microphone are accessed only after you click Start Camera. Nothing is uploaded automatically.</p>
@@ -75,7 +101,22 @@
   const stopRec = document.getElementById('stopRec');
   const turnOff = document.getElementById('turnOff');
   const download = document.getElementById('download');
+  const cameraZoom = document.getElementById('cameraZoom');
+  const zoomValue = document.getElementById('zoomValue');
+  const whiteboard = document.getElementById('whiteboard');
+  whiteboard.width = 1280;
+  whiteboard.height = 1000;
+  const boardCtx = whiteboard.getContext('2d');
+  const penColor = document.getElementById('penColor');
+  const penSize = document.getElementById('penSize');
+  const penTool = document.getElementById('penTool');
+  const eraserTool = document.getElementById('eraserTool');
+  let drawing = false, erasing = false, lastPoint = null;
+  // Each page is stored as its own full-resolution canvas so earlier writing is retained.
+  let boardPages = [];
+  let currentBoardPage = 0;
   let stream = null, recorder = null, chunks = [], videoUrl = null;
+  let compositeCanvas = null, compositeCtx = null, drawFrameId = 0, compositeStream = null;
   const params = new URLSearchParams(window.location.search);
   const context = {
     cls: params.get('class') || '', subject: params.get('subject') || '',
@@ -98,6 +139,159 @@
   function recordingBaseName(){return ['SAG',safeFilePart(context.cls),safeFilePart(context.subject),safeFilePart(context.chapter),safeFilePart(context.test),context.questionNo ? 'Q'+safeFilePart(context.questionNo) : ''].filter(Boolean).join('_') || 'SAG-Teaching-Recording';}
 
   function say(message, isError=false){ status.textContent = message; status.classList.toggle('error', isError); }
+
+  function drawWrappedText(ctx, text, x, y, maxWidth, lineHeight, maxLines) {
+    const words = String(text || '').split(/\s+/);
+    let line = '', lines = [];
+    for (const word of words) {
+      const test = line ? line + ' ' + word : word;
+      if (ctx.measureText(test).width > maxWidth && line) { lines.push(line); line = word; }
+      else line = test;
+    }
+    if (line) lines.push(line);
+    if (lines.length > maxLines) {
+      lines = lines.slice(0, maxLines);
+      let last = lines[maxLines - 1];
+      while (last.length && ctx.measureText(last + '…').width > maxWidth) last = last.slice(0, -1);
+      lines[maxLines - 1] = last + '…';
+    }
+    lines.forEach((ln, i) => ctx.fillText(ln, x, y + i * lineHeight));
+    return lines.length;
+  }
+
+  // Whiteboard is the main teaching area; the teacher camera remains a small picture-in-picture.
+  function drawCompositeFrame() {
+    if (!compositeCtx || !live.videoWidth || !live.videoHeight) {
+      drawFrameId = requestAnimationFrame(drawCompositeFrame); return;
+    }
+    const w = compositeCanvas.width, h = compositeCanvas.height;
+    const questionH = 260;
+    compositeCtx.fillStyle = '#ffffff';
+    compositeCtx.fillRect(0, 0, w, h);
+
+    compositeCtx.fillStyle = '#172554';
+    compositeCtx.fillRect(0, 0, w, questionH);
+    compositeCtx.fillStyle = '#ffffff';
+    compositeCtx.font = 'bold 38px Arial';
+    compositeCtx.fillText('Question ' + (context.questionNo || ''), 42, 54);
+    compositeCtx.font = 'bold 23px Arial';
+    const meta = [context.cls, context.subject, context.chapter, context.test].filter(Boolean).join(' · ');
+    if (meta) drawWrappedText(compositeCtx, meta, 44, 94, w - 88, 29, 2);
+    compositeCtx.font = '28px Arial';
+    const qLines = drawWrappedText(compositeCtx, context.question || 'Teaching explanation', 44, 155, w - 88, 36, 2);
+    const opts = context.options.map((v,i) => v ? ('ABCD'[i] + '. ' + v) : '').filter(Boolean);
+    compositeCtx.font = '22px Arial';
+    const optY = 164 + qLines * 36, colW = (w - 100) / 2;
+    opts.slice(0,4).forEach((op,i) => drawWrappedText(compositeCtx, op, 48 + (i%2)*colW, optY + Math.floor(i/2)*28, colW-20, 25, 1));
+
+    // Whiteboard fills the majority of the remaining recording.
+    const boardY = questionH, boardH = h - questionH;
+    saveCurrentBoardPage();
+    compositeCtx.drawImage(whiteboard, 0, 0, whiteboard.width, whiteboard.height, 0, boardY, w, boardH);
+    compositeCtx.fillStyle = '#475569';
+    compositeCtx.font = 'bold 18px Arial';
+    compositeCtx.fillText('Whiteboard Page ' + (currentBoardPage + 1) + ' / ' + boardPages.length, 28, h - 18);
+
+    // Small camera thumbnail at the right side of the whiteboard area.
+    const zoom = Number(cameraZoom.value || 1.5);
+    const thumbW = Math.round(w * 0.19), thumbH = Math.round(thumbW * 9 / 16);
+    const margin = 24, thumbX = w - thumbW - margin, thumbY = boardY + margin;
+    const sw = live.videoWidth / zoom, sh = live.videoHeight / zoom;
+    const sx = (live.videoWidth - sw) / 2, sy = (live.videoHeight - sh) / 2;
+    const aspect = thumbW / thumbH;
+    let cw=sw, ch=sh, cx=sx, cy=sy;
+    if (sw/sh > aspect) { cw=sh*aspect; cx=sx+(sw-cw)/2; }
+    else { ch=sw/aspect; cy=sy+(sh-ch)/2; }
+    compositeCtx.save();
+    compositeCtx.shadowColor = 'rgba(0,0,0,.25)';
+    compositeCtx.shadowBlur = 12;
+    compositeCtx.fillStyle = '#ffffff';
+    compositeCtx.fillRect(thumbX-5, thumbY-5, thumbW+10, thumbH+10);
+    compositeCtx.restore();
+    compositeCtx.drawImage(live, cx, cy, cw, ch, thumbX, thumbY, thumbW, thumbH);
+
+    drawFrameId = requestAnimationFrame(drawCompositeFrame);
+  }
+
+  function boardPoint(e) {
+    const r = whiteboard.getBoundingClientRect();
+    return {x:(e.clientX-r.left)*whiteboard.width/r.width, y:(e.clientY-r.top)*whiteboard.height/r.height};
+  }
+  function beginBoardDraw(e) {
+    drawing = true; whiteboard.setPointerCapture(e.pointerId);
+    lastPoint = boardPoint(e);
+    boardCtx.beginPath(); boardCtx.moveTo(lastPoint.x,lastPoint.y);
+    boardCtx.lineCap = 'round'; boardCtx.lineJoin = 'round';
+    boardCtx.lineWidth = erasing ? 30 : Number(penSize.value);
+    boardCtx.strokeStyle = erasing ? '#ffffff' : penColor.value;
+    boardCtx.globalCompositeOperation = 'source-over';
+    boardCtx.lineTo(lastPoint.x+0.1,lastPoint.y+0.1); boardCtx.stroke();
+  }
+  function moveBoardDraw(e) {
+    if (!drawing) return;
+    const p = boardPoint(e);
+    boardCtx.beginPath(); boardCtx.moveTo(lastPoint.x,lastPoint.y); boardCtx.lineTo(p.x,p.y);
+    boardCtx.lineCap='round'; boardCtx.lineJoin='round';
+    boardCtx.lineWidth = erasing ? 30 : Number(penSize.value);
+    boardCtx.strokeStyle = erasing ? '#ffffff' : penColor.value;
+    boardCtx.stroke(); lastPoint=p;
+  }
+  function endBoardDraw(){drawing=false;lastPoint=null;}
+  whiteboard.addEventListener('pointerdown',beginBoardDraw);
+  whiteboard.addEventListener('pointermove',moveBoardDraw);
+  whiteboard.addEventListener('pointerup',endBoardDraw);
+  whiteboard.addEventListener('pointercancel',endBoardDraw);
+  whiteboard.addEventListener('pointerleave',endBoardDraw);
+  penTool.addEventListener('click',()=>{erasing=false;penTool.classList.add('active');eraserTool.classList.remove('active');});
+  eraserTool.addEventListener('click',()=>{erasing=true;eraserTool.classList.add('active');penTool.classList.remove('active');});
+  function blankBoardPage() {
+    const page = document.createElement('canvas');
+    page.width = whiteboard.width; page.height = whiteboard.height;
+    const ctx = page.getContext('2d');
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0,0,page.width,page.height);
+    return page;
+  }
+  function saveCurrentBoardPage() {
+    const page = boardPages[currentBoardPage];
+    if (!page) return;
+    page.getContext('2d').clearRect(0,0,page.width,page.height);
+    page.getContext('2d').drawImage(whiteboard,0,0);
+  }
+  function updateBoardPageControls() {
+    document.getElementById('boardPageLabel').textContent = `Page ${currentBoardPage+1} of ${boardPages.length}`;
+    document.getElementById('prevBoardPage').disabled = currentBoardPage === 0;
+    document.getElementById('nextBoardPage').disabled = currentBoardPage >= boardPages.length-1;
+  }
+  function showBoardPage(index) {
+    if (index < 0 || index >= boardPages.length) return;
+    saveCurrentBoardPage();
+    currentBoardPage = index;
+    boardCtx.clearRect(0,0,whiteboard.width,whiteboard.height);
+    boardCtx.drawImage(boardPages[currentBoardPage],0,0);
+    updateBoardPageControls();
+  }
+  boardPages.push(blankBoardPage());
+  boardCtx.fillStyle='#fff';boardCtx.fillRect(0,0,whiteboard.width,whiteboard.height);
+  updateBoardPageControls();
+
+  document.getElementById('addBoardPage').addEventListener('click',()=>{
+    saveCurrentBoardPage();
+    boardPages.push(blankBoardPage());
+    currentBoardPage = boardPages.length - 1;
+    boardCtx.clearRect(0,0,whiteboard.width,whiteboard.height);
+    boardCtx.fillStyle='#fff';boardCtx.fillRect(0,0,whiteboard.width,whiteboard.height);
+    updateBoardPageControls();
+  });
+  document.getElementById('prevBoardPage').addEventListener('click',()=>showBoardPage(currentBoardPage-1));
+  document.getElementById('nextBoardPage').addEventListener('click',()=>showBoardPage(currentBoardPage+1));
+  document.getElementById('clearBoard').addEventListener('click',()=>{
+    boardCtx.clearRect(0,0,whiteboard.width,whiteboard.height);
+    boardCtx.fillStyle='#fff';boardCtx.fillRect(0,0,whiteboard.width,whiteboard.height);
+    saveCurrentBoardPage();
+  });
+
+  cameraZoom.addEventListener('input', () => { zoomValue.textContent = Number(cameraZoom.value).toFixed(1) + '×'; });
+
   function supportedMime(){
     if (!window.MediaRecorder) return '';
     return ['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(t => MediaRecorder.isTypeSupported(t)) || '';
@@ -111,8 +305,13 @@
       stream = await navigator.mediaDevices.getUserMedia({video:{width:{ideal:1280},height:{ideal:720}},audio:true});
       live.srcObject = stream;
       await live.play();
+      compositeCanvas = document.createElement('canvas');
+      compositeCanvas.width = 1280; compositeCanvas.height = 1260;
+      compositeCtx = compositeCanvas.getContext('2d');
+      if (drawFrameId) cancelAnimationFrame(drawFrameId);
+      drawFrameId = requestAnimationFrame(drawCompositeFrame);
       startCamera.disabled = true; startRec.disabled = false; turnOff.disabled = false;
-      say('Camera and microphone are ready. You can start recording.');
+      say('Camera ready. Write on the whiteboard; the question, whiteboard and small camera photo will be recorded together.');
     } catch (err) {
       console.error('Camera start error:', err);
       let msg = err && err.name ? err.name + ': ' + err.message : String(err);
@@ -127,7 +326,10 @@
     try {
       chunks = [];
       const mime = supportedMime();
-      recorder = new MediaRecorder(stream, mime ? {mimeType:mime} : undefined);
+      compositeStream = compositeCanvas.captureStream(30);
+      const micTrack = stream.getAudioTracks()[0];
+      if (micTrack) compositeStream.addTrack(micTrack);
+      recorder = new MediaRecorder(compositeStream, mime ? {mimeType:mime} : undefined);
       recorder.addEventListener('dataavailable', e => { if (e.data && e.data.size) chunks.push(e.data); });
       recorder.addEventListener('stop', () => {
         const blob = new Blob(chunks, {type: recorder.mimeType || 'video/webm'});
@@ -152,10 +354,19 @@
     if (recorder && recorder.state !== 'inactive') recorder.stop();
     if (stream) stream.getTracks().forEach(t => t.stop());
     stream = null; live.srcObject = null;
+    if (drawFrameId) cancelAnimationFrame(drawFrameId);
+    drawFrameId = 0; compositeCanvas = null; compositeCtx = null;
+    if (compositeStream) compositeStream.getVideoTracks().forEach(t => t.stop());
+    compositeStream = null;
     startCamera.disabled=false; startRec.disabled=true; pauseRec.disabled=true; resumeRec.disabled=true; stopRec.disabled=true; turnOff.disabled=true;
     say('Camera and microphone are turned off.');
   });
-  window.addEventListener('beforeunload', () => { if (stream) stream.getTracks().forEach(t => t.stop()); if (videoUrl) URL.revokeObjectURL(videoUrl); });
+  window.addEventListener('beforeunload', () => {
+    if (drawFrameId) cancelAnimationFrame(drawFrameId);
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    if (compositeStream) compositeStream.getTracks().forEach(t => t.stop());
+    if (videoUrl) URL.revokeObjectURL(videoUrl);
+  });
 })();
 </script>
 </body>
